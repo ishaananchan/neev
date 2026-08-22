@@ -1,5 +1,5 @@
 """
-schemas.py — the single source of truth for data shapes used across Saheli.
+schemas.py — the single source of truth for data shapes used across Neev.
 
 This isn't enforced by code on purpose (keeps things simple for a 3-day
 build) — it's a shared contract. If you need to change a field here,
@@ -16,6 +16,17 @@ TRANSACTION_SCHEMA_EXAMPLE = {
     "unit_price": 36.0,
     "amount": 180.0,
     "category": "raw_material",  # raw_material | finished_good | labor | utility | other
+    "shelf_life_days": 180,      # purchases only — used to auto-populate inventory
+    "materials_used": [],        # sales only — see MATERIAL_USAGE_SCHEMA_EXAMPLE below
+}
+
+# One entry inside a sale transaction's "materials_used" list — raw material
+# consumed to produce what was sold. ledger_engine.record_transaction() uses
+# these to both deduct inventory and price the sale's true cost.
+MATERIAL_USAGE_SCHEMA_EXAMPLE = {
+    "item": "flour",
+    "quantity": 1,
+    "unit": "kg",
 }
 
 INVENTORY_ITEM_SCHEMA_EXAMPLE = {

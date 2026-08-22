@@ -2,5 +2,5 @@ venv/
 __pycache__/
 *.pyc
 .env
-saheli.db
+neev.db
 .streamlit/secrets.toml

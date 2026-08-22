@@ -1,0 +1,8 @@
+[theme]
+base = "light"
+primaryColor = "#C6A974"
+backgroundColor = "#E9E6D4"
+secondaryBackgroundColor = "#D9DBC1"
+textColor = "#5A5C45"
+font = "Prociono:https://fonts.googleapis.com/css2?family=Prociono&display=swap, sans serif"
+baseFontSize = 18

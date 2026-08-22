@@ -1,5 +1,5 @@
 """
-ai_connector.py — Saheli's shared AI API wrapper.
+ai_connector.py — Neev's shared AI API wrapper.
 
 This is the ONLY file that should call the AI provider directly.
 Every other module (ledger_engine, waste_optimizer, credit_exporter)
@@ -71,7 +71,9 @@ def transcribe_and_parse_voice_note(audio_bytes: bytes, filename: str = "voice_n
         extraction_prompt = f"""
 You are a bookkeeping assistant for an Indian home-business owner. The transcript
 below may be in Hinglish or a regional Indian language mixed with English. Extract
-EVERY purchase or sale mentioned.
+EVERY purchase or sale mentioned. A "sale" line may also mention raw materials
+that were used to make what was sold (e.g. "sold 10 tiffins for 800, used 2kg
+rice and half litre oil") — capture those as materials_used.
 
 Transcript: \"\"\"{raw_text}\"\"\"
 
@@ -85,7 +87,16 @@ Return ONLY valid JSON (no markdown fences, no commentary) in this exact shape:
       "unit": "<kg / pcs / litre / etc>",
       "unit_price": <number, price per single unit in INR>,
       "amount": <number, total INR amount for this line>,
-      "category": "raw_material" or "finished_good" or "labor" or "utility" or "other"
+      "category": "raw_material" or "finished_good" or "labor" or "utility" or "other",
+      "shelf_life_days": <integer, ONLY for a "purchase" of raw_material/finished_good —
+          your best estimate of typical shelf life in days for this item
+          (e.g. flour=180, milk=2, cooked food=1, onions=30). Omit for sales.>,
+      "materials_used": [
+          {{"item": "<name>", "quantity": <number>, "unit": "<kg/pcs/litre/etc>"}}
+      ]
+      <- ONLY for "sale" lines: raw materials consumed to make what was sold.
+      Empty list if the transcript doesn't mention any. Omit this key entirely
+      for "purchase" lines.
     }}
   ]
 }}

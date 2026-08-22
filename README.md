@@ -1,4 +1,4 @@
-# Saheli — AI Micro-Enterprise Copilot
+# Neev — AI Micro-Enterprise Copilot
 
 An AI-powered ledger, waste-reduction, and credit-readiness copilot for
 homemakers, rural women entrepreneurs, and SHGs running small businesses.
@@ -12,7 +12,7 @@ Built for **Unstop — "AI for Public Good" (Problem Statement 5)**.
 Informal home businesses lose money to three things: unrecorded cash flows,
 raw-material wastage, and exclusion from formal credit (banks / Mudra loans).
 
-## What it does
+## What It Does
 
 1. **Voice-First Vernacular Ledger** — record a Hinglish voice note, Gemini
    transcribes and structures it into transactions with true margins.
@@ -21,17 +21,17 @@ raw-material wastage, and exclusion from formal credit (banks / Mudra loans).
 3. **Mudra & SHG Credit Readiness Exporter** — turns the ledger into a
    1-page financial health summary for loan applications.
 
-## Tech stack
+## Tech Stack
 
 - **Frontend:** Streamlit
 - **AI:** Groq API (free, no credit card) — Whisper Large v3 for
   speech-to-text, OpenAI GPT OSS 120B for structuring into JSON
-- **Storage:** SQLite (`saheli.db`, created automatically)
+- **Storage:** SQLite (`neev.db`, created automatically)
 
-## Project structure
+## Project Structure
 
 ```
-saheli/
+neev/
 ├── app.py               # Streamlit UI (Ishaan)
 ├── ai_connector.py       # Groq API wrapper — shared by everyone
 ├── ledger_engine.py       # Voice ledger & pricing (Ishaan)
@@ -48,7 +48,7 @@ saheli/
 
 ```bash
 git clone <repo-url>
-cd saheli
+cd neev
 python -m venv venv
 
 # Windows:
@@ -80,6 +80,6 @@ in the same `KEY=value` format as `.env`.
 | Palak     | `waste_optimizer.py`                        |
 | Rajnandni | `credit_exporter.py`                        |
 
-## Demo video
+## Demo Video
 
 > 🎥 Link goes here once recorded.
