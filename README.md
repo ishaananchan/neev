@@ -24,8 +24,8 @@ raw-material wastage, and exclusion from formal credit (banks / Mudra loans).
 ## Tech stack
 
 - **Frontend:** Streamlit
-- **AI:** Groq API (free, no credit card) — Whisper Large v3 Turbo for
-  speech-to-text, Llama 3.3 70B for structuring into JSON
+- **AI:** Groq API (free, no credit card) — Whisper Large v3 for
+  speech-to-text, OpenAI GPT OSS 120B for structuring into JSON
 - **Storage:** SQLite (`saheli.db`, created automatically)
 
 ## Project structure
