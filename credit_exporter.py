@@ -34,11 +34,21 @@ def calculate_financial_metrics(transactions: list) -> dict:
     }
 
 
-def generate_summary_report(metrics: dict, business_name: str = "SHG Micro-Enterprise") -> str:
+def generate_summary_report(metrics: dict, business_name: str = "SHG Micro-Enterprise",
+                             period_start: str = None, period_end: str = None) -> str:
     # TODO (Rajnandni): reshape this to mirror an actual Mudra/SHG loan
     # application's fields once you've seen a sample — this is a placeholder.
+    #
+    # period_start/period_end let a caller (e.g. app.py's week/month/custom
+    # range picker) state the period explicitly, so the report always
+    # reflects what was actually selected — not just the earliest/latest
+    # transaction date that happened to fall inside it (metrics' own
+    # period_start/period_end, used as the fallback here, can be narrower
+    # than the selected range if there are gaps with no transactions).
+    period_start = period_start or metrics['period_start']
+    period_end = period_end or metrics['period_end']
     return f"""FINANCIAL HEALTH SUMMARY — {business_name}
-Period: {metrics['period_start']} to {metrics['period_end']}
+Period: {period_start} to {period_end}
 
 Total Revenue:        Rs. {metrics['total_revenue']}
 Total Expenses:       Rs. {metrics['total_expenses']}

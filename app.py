@@ -7,7 +7,7 @@ Actual logic lives in ledger_engine.py / waste_optimizer.py / credit_exporter.py
 so all three of you can edit your own file without touching this one.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import streamlit as st
 
@@ -512,7 +512,25 @@ with tab1:
     if sale_txns:
         for t in sale_txns:
             materials = database.get_transaction_materials(t["id"])
-            label = f"{t['date']} — {_display_label(t['item'])} (Rs.{t.get('amount', 0)}) — {len(materials)} material(s)"
+
+            # Net profit/loss for this sale, priced from current inventory
+            # cost against the raw materials actually logged against it
+            # (same logic ledger_engine already uses for margins elsewhere —
+            # just recomputed here for display, nothing is saved).
+            margin_input = {
+                "amount": t.get("amount", 0),
+                "materials_used": [
+                    {"item": m["item_name"], "quantity": m["quantity"], "unit": m.get("unit", "")}
+                    for m in materials
+                ],
+            }
+            margin = ledger_engine.calculate_margin(margin_input)
+            margin_label = f" — Net: Rs.{margin['true_margin']} ({margin['true_margin_pct']}%)"
+
+            label = (
+                f"{t['date']} — {_display_label(t['item'])} (Rs.{t.get('amount', 0)}) — "
+                f"{len(materials)} material(s){margin_label}"
+            )
             with st.expander(label):
                 if materials:
                     for m in materials:
@@ -588,12 +606,33 @@ with tab2:
 with tab3:
     st.subheader("Financial health summary")
     business_name = st.text_input("Enterprise name", "My Tiffin Service")
-    txns = database.get_transactions()
-    if txns:
-        metrics = credit_exporter.calculate_financial_metrics(txns)
-        st.metric("Net Profit", f"Rs. {metrics['net_profit']}")
-        report = credit_exporter.generate_summary_report(metrics, business_name)
-        st.code(report)
-        st.download_button("Download report (.txt)", report, file_name="neev_report.txt")
+
+    period = st.radio(
+        "Period", ["This Week", "This Month", "Custom Range"],
+        horizontal=True, key="report_period",
+    )
+    today = date.today()
+    if period == "This Week":
+        range_start, range_end = today - timedelta(days=today.weekday()), today
+    elif period == "This Month":
+        range_start, range_end = today.replace(day=1), today
     else:
-        st.info("Log some transactions first — head to the Voice Ledger tab.")
+        c1, c2 = st.columns(2)
+        range_start = c1.date_input("Start date", today.replace(day=1), key="report_start")
+        range_end = c2.date_input("End date", today, key="report_end")
+
+    if range_start > range_end:
+        st.error("Start date must be before end date.")
+    else:
+        txns = database.get_transactions(range_start.isoformat(), range_end.isoformat())
+        if txns:
+            metrics = credit_exporter.calculate_financial_metrics(txns)
+            st.caption(f"Showing {range_start.isoformat()} to {range_end.isoformat()}")
+            st.metric("Net Profit", f"Rs. {metrics['net_profit']}")
+            report = credit_exporter.generate_summary_report(
+                metrics, business_name, range_start.isoformat(), range_end.isoformat()
+            )
+            st.code(report)
+            st.download_button("Download report (.txt)", report, file_name="neev_report.txt")
+        else:
+            st.info("No transactions in this period.")
