@@ -186,7 +186,7 @@ def render_transaction_edit_form(t):
     if is_restockable_purchase:
         st.number_input(
             "Shelf Life (Days)", key=shelf_key, min_value=0, step=1,
-            help="Used to flag this item as expiring soon in the Waste & Inventory tab. "
+            help="Used to flag this item as expiring soon in the Inventory & Waste Management tab. "
                  "Pre-filled from the AI's original estimate for this item, if any.",
         )
 
@@ -434,13 +434,13 @@ def render_add_material_form(sale_txn):
                     st.error(_invalid_entry_message(result, new_item.strip(), new_unit))
 
 
-tab1, tab2, tab3 = st.tabs(["Voice Ledger", "Waste & Inventory", "Credit Report"])
+tab1, tab2, tab3 = st.tabs(["Voice Ledger", "Inventory & Waste Management", "Financial Report"])
 
 # ---------------- TAB 1: Voice Ledger ----------------
 with tab1:
     _render_flash_messages()
     st.subheader("Record a voice note")
-    st.caption('Speak naturally — Hinglish is fine, e.g. "5 kilo aata liya, 180 rupaye mein"')
+    st.caption('Speak naturally & clearly in any language of your choice, e.g. "5 kilo aata liya, 180 rupaye mein"')
 
     audio = st.audio_input("Record")
 
@@ -528,7 +528,7 @@ with tab1:
     else:
         st.info("No sales logged yet.")
 
-# ---------------- TAB 2: Waste & Inventory ----------------
+# ---------------- TAB 2: Inventory & Waste Management ----------------
 with tab2:
     st.subheader("Inventory")
     inventory = database.get_inventory()
@@ -584,10 +584,10 @@ with tab2:
         else:
             st.error(res.get("error", "Something went wrong"))
 
-# ---------------- TAB 3: Credit Report ----------------
+# ---------------- TAB 3: Financial Report ----------------
 with tab3:
     st.subheader("Financial health summary")
-    business_name = st.text_input("Business / SHG name", "My Tiffin Service")
+    business_name = st.text_input("Enterprise name", "My Tiffin Service")
     txns = database.get_transactions()
     if txns:
         metrics = credit_exporter.calculate_financial_metrics(txns)
