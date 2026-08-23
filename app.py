@@ -443,13 +443,10 @@ with tab1:
     st.caption('Speak naturally — Hinglish is fine, e.g. "5 kilo aata liya, 180 rupaye mein"')
 
     audio = st.audio_input("Record")
-    uploaded = st.file_uploader("...or upload a voice note", type=["wav", "mp3", "m4a"])
 
     audio_bytes, fname = None, None
     if audio is not None:
         audio_bytes, fname = audio.getvalue(), "voice_note.wav"
-    elif uploaded is not None:
-        audio_bytes, fname = uploaded.getvalue(), uploaded.name
 
     if audio_bytes and st.button("Parse voice note"):
         with st.spinner("Listening..."):
