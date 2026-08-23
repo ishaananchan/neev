@@ -21,7 +21,7 @@ homemakers, rural women entrepreneurs, street vendors and SHGs running small bus
 > typically clears within a minute. If it persists, run locally with your own free Groq key
 > (see [Local Setup](#setup) below).
 
-**Demo Video:** Link goes here once recorded.
+**Demo Video:** https://youtu.be/U8svt7rODJ4
 
 ## Problem
 
