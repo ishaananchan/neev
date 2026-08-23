@@ -66,9 +66,6 @@ streamlit run app.py
 
 Get a free API key (no credit card) at [console.groq.com/keys](https://console.groq.com/keys).
 
-> Already have a `neev.db` from before batch tracking was added? No action
-> needed — it upgrades itself the first time you run the app.
-
 ## Known Limitations
 
 Scope decisions made for a short build timeline:
