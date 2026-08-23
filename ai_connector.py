@@ -11,9 +11,9 @@ Keeping this centralized means:
 
 Provider: Groq (https://console.groq.com) — free tier, no credit card required.
   - Whisper Large v3 Turbo for speech-to-text (voice note -> transcript)
-  - Llama 3.3 70B for turning that transcript into structured JSON
+  - GPT-OSS 120B (openai/gpt-oss-120b) for turning that transcript into structured JSON
   - Free limits: ~20 RPM / 2,000 requests/day on Whisper,
-    ~30 RPM / 1,000 requests/day on Llama — plenty for a hackathon demo.
+    ~30 RPM / 1,000 requests/day on GPT-OSS — plenty for a hackathon demo.
 Get a key at: https://console.groq.com/keys
 Docs: https://console.groq.com/docs
 """
@@ -67,7 +67,7 @@ def transcribe_and_parse_voice_note(audio_bytes: bytes, filename: str = "voice_n
         )
         raw_text = transcription.text
 
-        # Step 2 — structure the transcript into JSON (Llama, free on Groq)
+        # Step 2 — structure the transcript into JSON (GPT-OSS 120B, free on Groq)
         extraction_prompt = f"""
 You are a bookkeeping assistant for an Indian home-business owner. The transcript
 below may be in Hinglish or a regional Indian language mixed with English. Extract
