@@ -138,11 +138,11 @@ it's built for, not just a generic ledger app.
 
 ## Team
 
-| Member    | Module                                    |
-|-----------|--------------------------------------------|
+| Member    | Module                                          |
+|-----------|-------------------------------------------------|
 | Ishaan    | `app.py`, `ai_connector.py`, `ledger_engine.py` |
-| Palak     | `waste_optimizer.py`                        |
-| Rajnandni | `credit_exporter.py`                        |
+| Palak     | `waste_optimizer.py`                            |
+| Rajnandni | `credit_exporter.py`                            |
 
 ## Demo Video
 
