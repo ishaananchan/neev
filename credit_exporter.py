@@ -18,6 +18,17 @@ expects. Test standalone with:
 from datetime import date
 
 
+def _display_date(iso_date_str: str) -> str:
+    """Formats a stored ISO 'YYYY-MM-DD' date string as DD/MM/YYYY for the
+    printed report only — calculate_financial_metrics' own period_start/
+    period_end stay ISO, since other code may still rely on that format.
+    Falls back to the original string if it isn't a valid ISO date."""
+    try:
+        return date.fromisoformat(iso_date_str).strftime("%d/%m/%Y")
+    except (ValueError, TypeError):
+        return iso_date_str
+
+
 def calculate_financial_metrics(transactions: list) -> dict:
     revenue = sum(t["amount"] for t in transactions if t["type"] == "sale")
     expenses = sum(t["amount"] for t in transactions if t["type"] == "purchase")
@@ -48,7 +59,7 @@ def generate_summary_report(metrics: dict, business_name: str = "SHG Micro-Enter
     period_start = period_start or metrics['period_start']
     period_end = period_end or metrics['period_end']
     return f"""FINANCIAL HEALTH SUMMARY — {business_name}
-Period: {period_start} to {period_end}
+Period: {_display_date(period_start)} to {_display_date(period_end)}
 
 Total Revenue:        Rs. {metrics['total_revenue']}
 Total Expenses:       Rs. {metrics['total_expenses']}

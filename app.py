@@ -43,6 +43,21 @@ def _display_label(value: str) -> str:
     return value.replace("_", " ").title()
 
 
+def _display_date(iso_date_str: str) -> str:
+    """Formats a stored ISO 'YYYY-MM-DD' date string as DD/MM/YYYY for
+    display. Storage, sorting, and date-range filtering all stay on the ISO
+    format everywhere else in the app (database.py's queries and
+    date.fromisoformat() calls rely on it) — this only changes how a date
+    looks on screen. Returns the original string unchanged if it isn't a
+    valid ISO date, so unexpected input is visible rather than crashing."""
+    if not iso_date_str:
+        return ""
+    try:
+        return date.fromisoformat(iso_date_str).strftime("%d/%m/%Y")
+    except ValueError:
+        return iso_date_str
+
+
 def _flash(message, kind="warning"):
     """Queues a message to show AFTER the next rerun. Needed because a
     st.warning()/st.error() called right before st.rerun() never actually
@@ -224,7 +239,7 @@ def render_transaction_row(t):
     """One ledger row: a select checkbox, the fields, and a ⋮ menu for edit/delete."""
     cols = st.columns([0.4, 1.0, 0.8, 1.5, 0.7, 0.6, 0.9, 0.9, 1.1, 0.4])
     cols[0].checkbox(" ", key=f"sel_txn_{t['id']}", label_visibility="collapsed")
-    cols[1].write(t["date"])
+    cols[1].write(_display_date(t["date"]))
     cols[2].write(_display_label(t["type"]))
     cols[3].write(_display_label(t["item"]))
     cols[4].write(t.get("quantity", ""))
@@ -266,8 +281,9 @@ def render_inventory_edit_row(item):
     new_unit = c3.text_input("Unit", item.get("unit") or "", key=f"inv_unit_{item['id']}")
 
     c4, c5, c6 = st.columns(3)
-    new_purchase_date = c4.text_input(
-        "Purchase Date (YYYY-MM-DD)", item["purchase_date"], key=f"inv_pdate_{item['id']}"
+    new_purchase_date = c4.date_input(
+        "Purchase Date", date.fromisoformat(item["purchase_date"]),
+        format="DD/MM/YYYY", key=f"inv_pdate_{item['id']}",
     )
     new_shelf_life = c5.number_input(
         "Shelf Life (Days)", value=int(item.get("shelf_life_days") or 0),
@@ -279,16 +295,11 @@ def render_inventory_edit_row(item):
 
     save_col, cancel_col = st.columns(2)
     if save_col.button("Save changes", key=f"inv_save_{item['id']}", use_container_width=True):
-        try:
-            date.fromisoformat(new_purchase_date)
-        except ValueError:
-            st.error("Purchase date must be in YYYY-MM-DD format.")
-        else:
-            database.update_inventory_item(
-                item["id"], new_name, new_qty, new_unit, new_purchase_date, new_shelf_life, new_cost,
-            )
-            st.session_state.editing_inv_id = None
-            st.rerun()
+        database.update_inventory_item(
+            item["id"], new_name, new_qty, new_unit, new_purchase_date.isoformat(), new_shelf_life, new_cost,
+        )
+        st.session_state.editing_inv_id = None
+        st.rerun()
     if cancel_col.button("Cancel", key=f"inv_cancel_{item['id']}", use_container_width=True):
         st.session_state.editing_inv_id = None
         st.rerun()
@@ -300,10 +311,10 @@ def render_inventory_row(item):
     cols[1].write(_display_label(item["item_name"]))
     cols[2].write(item.get("quantity", ""))
     cols[3].write(item.get("unit", ""))
-    cols[4].write(item.get("purchase_date", ""))
+    cols[4].write(_display_date(item.get("purchase_date", "")))
     cols[5].write(item.get("shelf_life_days", ""))
     cols[6].write(f"Rs.{item.get('cost_per_unit', 0)}")
-    cols[7].write(item.get("expiry_date", ""))
+    cols[7].write(_display_date(item.get("expiry_date", "")))
 
     with cols[8].popover("⋮"):
         if st.session_state.confirm_delete_inv_id == item["id"]:
@@ -357,7 +368,7 @@ def render_material_edit_row(m, sale_date=None):
     if sale_date is None:
         parent = database.get_transaction(m["transaction_id"])
         sale_date = parent["date"] if parent else ""
-    st.caption(f"Sale date: {sale_date} (not editable here — tied to the sale transaction)")
+    st.caption(f"Sale date: {_display_date(sale_date)} (not editable here — tied to the sale transaction)")
     c1, c2, c3 = st.columns(3)
     new_item = c1.text_input("Item", _display_label(m["item_name"]), key=f"mat_item_{m['id']}")
     new_qty = c2.number_input("Qty", value=float(m.get("quantity") or 0), key=f"mat_qty_{m['id']}")
@@ -528,7 +539,7 @@ with tab1:
             margin_label = f" — Net: Rs.{margin['true_margin']} ({margin['true_margin_pct']}%)"
 
             label = (
-                f"{t['date']} — {_display_label(t['item'])} (Rs.{t.get('amount', 0)}) — "
+                f"{_display_date(t['date'])} — {_display_label(t['item'])} (Rs.{t.get('amount', 0)}) — "
                 f"{len(materials)} material(s){margin_label}"
             )
             with st.expander(label):
@@ -618,8 +629,8 @@ with tab3:
         range_start, range_end = today.replace(day=1), today
     else:
         c1, c2 = st.columns(2)
-        range_start = c1.date_input("Start date", today.replace(day=1), key="report_start")
-        range_end = c2.date_input("End date", today, key="report_end")
+        range_start = c1.date_input("Start date", today.replace(day=1), format="DD/MM/YYYY", key="report_start")
+        range_end = c2.date_input("End date", today, format="DD/MM/YYYY", key="report_end")
 
     if range_start > range_end:
         st.error("Start date must be before end date.")
@@ -627,7 +638,7 @@ with tab3:
         txns = database.get_transactions(range_start.isoformat(), range_end.isoformat())
         if txns:
             metrics = credit_exporter.calculate_financial_metrics(txns)
-            st.caption(f"Showing {range_start.isoformat()} to {range_end.isoformat()}")
+            st.caption(f"Showing {range_start.strftime('%d/%m/%Y')} to {range_end.strftime('%d/%m/%Y')}")
             st.metric("Net Profit", f"Rs. {metrics['net_profit']}")
             report = credit_exporter.generate_summary_report(
                 metrics, business_name, range_start.isoformat(), range_end.isoformat()
