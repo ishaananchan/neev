@@ -66,16 +66,78 @@ streamlit run app.py
 
 Get a free API key (no credit card) at [console.groq.com/keys](https://console.groq.com/keys).
 
+> Already have a `neev.db` from before batch tracking was added? No action
+> needed — it upgrades itself the first time you run the app.
+
 ## Known Limitations
 
 Scope decisions made for a short build timeline:
 
-- Inventory batches aren't tracked individually (FEFO) — a restock of an
-  existing item refreshes its shelf-life/cost rather than layering a new batch.
 - Raw-material name matching (voice transcript → inventory) uses fuzzy string
   matching, so very different phrasings of the same item may not resolve.
-- Sale margins are priced against *current* inventory cost, not the
-  historical cost at the time of that sale.
+- The **app's own UI (buttons, labels, tabs) is English-only for now.** Voice
+  input already works in any language, but we wanted to let people switch the
+  interface itself to their own language too — we just didn't get to it this
+  round, mainly time and Groq API cost constraints (translating/maintaining
+  every label across languages adds real overhead for a free-tier build). On
+  the roadmap.
+
+## Key Features & How They Work
+
+The design choices below are what make Neev actually usable by the people
+it's built for, not just a generic ledger app.
+
+1. **Vernacular-first, not English-first.** Voice notes are transcribed with
+   Whisper and structured with GPT-OSS 120B in whatever language or mix of
+   languages the person naturally speaks — Hindi, Marathi, Tulu, Tamil, and
+   more, including Hinglish and code-switching mid-sentence. This is the core
+   inclusivity bet: literacy and English fluency should never be the barrier
+   between a business owner and formal bookkeeping.
+
+2. **Inventory batch tracking (FEFO).** Every purchase/restock is tracked as
+   its own batch (`inventory_batches`) — not merged into one row per item — so
+   two purchases of the same ingredient at different prices or expiry dates
+   stay distinct. Sales consume stock First-Expiring-First-Out: the batch
+   closest to its expiry date is drawn down before a fresher one, spilling
+   into the next batch if one alone doesn't cover the quantity sold.
+
+3. **Historical cost-basis margins.** A sale's true cost is priced from the
+   actual batch(es) its raw materials were drawn from at the time of that
+   sale (quantity-weighted average if it spanned more than one batch), and
+   that cost is stored permanently against the sale. So a sale's profit
+   margin stays accurate and stable even months later, after later restocks
+   have changed what that ingredient currently costs.
+
+4. **Automatic near-expiry flagging + AI recipe suggestions.** Every
+   inventory batch is checked against two rules before it's flagged:
+   - **Staple vs. variable classification** — an AI call classifies each item
+     as a "staple" (everyday basics restocked routinely and rarely wasted —
+     milk, rice, flour, salt, sugar, oil) or "variable" (perishable/specialty
+     items more likely to be forgotten — paneer, fresh vegetables, fruit,
+     cream). Staples never trigger an alert, so the feature stays focused on
+     what's actually at risk of being thrown away.
+   - **The expiry-percentage rule** — for variable items, `(days_to_expiry /
+     total_shelf_life) × 100` is computed; if that's **≤ 15%**, the batch is
+     flagged (an already-expired batch still satisfies this, so it correctly
+     stays flagged) and the AI is asked for 3 quick recipe/upcycling ideas
+     for that ingredient — so a near-expiry batch turns into a suggestion,
+     not silent waste.
+
+5. **Per-sale true profit tracking.** Beyond raw material cost, every sale's
+   margin also folds in labor and utility as a percentage of the sale amount
+   (tunable `labor_pct`/`utility_pct`) — the hidden costs a materials-only
+   calculation would miss.
+
+6. **Basic financial health summary.** The ledger rolls up into a
+   plain-language revenue/expense/profit report, filterable by week, month,
+   or a custom range, downloadable as a text file — a first pass at giving
+   an informal business owner a readable snapshot of how they're doing.
+
+7. **Forgiving raw-material matching.** A voice transcript rarely names an
+   ingredient exactly the way it was purchased ("aata" vs. "flour"). Fuzzy
+   string matching resolves transcript names against actual purchase history
+   before anything is deducted from stock, so small phrasing differences
+   don't silently create phantom inventory items.
 
 ## Team
 
