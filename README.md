@@ -155,6 +155,6 @@ it's built for, not just a generic ledger app.
 
 | Member    | Module                                          |
 |-----------|-------------------------------------------------|
-| Ishaan    | `app.py`, `ai_connector.py`, `ledger_engine.py` |
-| Palak     | `waste_optimizer.py`                            |
-| Rajnandni | `credit_exporter.py`                            |
+| [Ishaan](https://github.com/ishaananchan)    | `app.py`, `ai_connector.py`, `ledger_engine.py` |
+| [Palak](https://github.com/palakharinkhede)     | `waste_optimizer.py`                            |
+| [Rajnandni](https://github.com/rajnandnisamaiya) | `credit_exporter.py`                            |
