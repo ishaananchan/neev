@@ -5,6 +5,24 @@ homemakers, rural women entrepreneurs, street vendors and SHGs running small bus
 
 ![Architecture Diagram](neev_architecture_diagram.png)
 
+## Live Demo
+
+**[neevai.streamlit.app](https://neevai.streamlit.app/)**
+
+> ⚠️ **Shared demo instance:** This hosted link runs off a single shared SQLite database with
+> no per-user login yet. If someone else opens this link around the same time as you, you may
+> see transactions or inventory they've logged (and vice versa). In a production version this
+> would be scoped per business account with proper auth — for this prototype, it's a known
+> simplification. If you'd rather see a clean, isolated run, see [Local Setup](#setup) below.
+
+> ⚠️ **Rate limits:** Voice parsing and recipe suggestions run on Groq's free tier (~20 RPM /
+> 2,000 RPD on Whisper, ~30 RPM / 1,000 RPD on GPT-OSS 120B). If several people test at once,
+> you may occasionally hit a limit — the app shows an error rather than crashing, and it
+> typically clears within a minute. If it persists, run locally with your own free Groq key
+> (see [Local Setup](#setup) below).
+
+**Demo Video:** Link goes here once recorded.
+
 ## Problem
 
 Informal small businesses lose money to three things: unrecorded cash flows,
@@ -19,8 +37,6 @@ raw material wastage, and exclusion from formal financial records.
 3. **Financial Health Summary** — turns the ledger into a plain-language
    revenue/expense/profit report, filterable by week, month, or a custom
    date range, downloadable as a text file.
-4. **Per-Sale Profit Tracking** — every logged sale shows its true net
-   profit/loss based on the raw materials actually consumed for it.
 
 ## Tech Stack
 
@@ -78,6 +94,10 @@ Scope decisions made for a short build timeline:
   round, mainly time and Groq API cost constraints (translating/maintaining
   every label across languages adds real overhead for a free-tier build). On
   the roadmap.
+- The hosted demo has **no per-user data isolation and no persistence across
+  restarts** — see the [Live Demo](#-live-demo) section above for details. A
+  production version would need auth, per-account scoping, and a persistent
+  database.
 
 ## Key Features & How They Work
 
@@ -120,17 +140,12 @@ it's built for, not just a generic ledger app.
      for that ingredient — so a near-expiry batch turns into a suggestion,
      not silent waste.
 
-5. **Per-sale true profit tracking.** Beyond raw material cost, every sale's
-   margin also folds in labor and utility as a percentage of the sale amount
-   (tunable `labor_pct`/`utility_pct`) — the hidden costs a materials-only
-   calculation would miss.
-
-6. **Basic financial health summary.** The ledger rolls up into a
+5. **Basic financial health summary.** The ledger rolls up into a
    plain-language revenue/expense/profit report, filterable by week, month,
    or a custom range, downloadable as a text file — a first pass at giving
    an informal business owner a readable snapshot of how they're doing.
 
-7. **Forgiving raw-material matching.** A voice transcript rarely names an
+6. **Forgiving raw-material matching.** A voice transcript rarely names an
    ingredient exactly the way it was purchased ("aata" vs. "flour"). Fuzzy
    string matching resolves transcript names against actual purchase history
    before anything is deducted from stock, so small phrasing differences
@@ -143,7 +158,3 @@ it's built for, not just a generic ledger app.
 | Ishaan    | `app.py`, `ai_connector.py`, `ledger_engine.py` |
 | Palak     | `waste_optimizer.py`                            |
 | Rajnandni | `credit_exporter.py`                            |
-
-## Demo Video
-
-> 🎥 Link goes here once recorded.
