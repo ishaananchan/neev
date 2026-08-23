@@ -9,19 +9,25 @@ CONTRACT — the only functions app.py should call:
         for the exact return shape — a "sale" transaction may include a
         "materials_used" list: [{"item","quantity","unit"}, ...])
     calculate_margin(transaction: dict, labor_pct=10, utility_pct=5) -> dict
-        (adds 'true_cost', 'true_margin', 'true_margin_pct' to the transaction —
-        true_cost is priced from materials_used against current inventory cost,
-        plus labor_pct/utility_pct of the sale amount for hidden costs)
+        (adds 'true_cost', 'true_margin', 'true_margin_pct' to the transaction.
+        For each entry in materials_used, uses that entry's own
+        "cost_per_unit" if present — the actual cost basis at the time those
+        materials were consumed — and only falls back to CURRENT inventory
+        cost for entries that don't carry one (e.g. a fresh voice-note parse
+        that hasn't been recorded yet). Plus labor_pct/utility_pct of the
+        sale amount for hidden costs.)
     generate_invoice(sale_transactions: list[dict], customer_name="") -> str
         (plain-text micro-invoice)
     record_transaction(transaction: dict) -> int
         (saves a transaction AND applies its inventory effect — purchases add
-        stock, sale materials_used remove stock. Returns the new row id. A
-        sale's materials_used entry is dropped if it doesn't match anything
-        ever purchased, or if that item is currently out of stock — and
-        capped to whatever quantity IS in stock if the requested amount
-        exceeds it. Use record_transaction_with_report instead if you need
-        to know what got dropped/capped.)
+        a new stock batch, sale materials_used draw down stock FEFO
+        (earliest-expiring batch first) and the actual cost basis drawn from
+        is stored against each material line. A sale's materials_used entry
+        is dropped if it doesn't match anything ever purchased, or if that
+        item is currently out of stock — and capped to whatever quantity IS
+        in stock if the requested amount exceeds it. Use
+        record_transaction_with_report instead if you need to know what got
+        dropped/capped.)
     record_transaction_with_report(transaction: dict) -> (int, list[str], list[dict])
         (same as record_transaction, but also returns dropped_materials —
         names skipped for not matching a purchase / being out of stock — and
@@ -49,7 +55,8 @@ CONTRACT — the only functions app.py should call:
         See its own docstring for the exact return shape.)
     delete_material_usage(material_id: int) -> None
         (deletes ONE materials_used line and puts its quantity back into
-        inventory, without touching the parent sale transaction)
+        inventory — restored to the exact batch(es) it was drawn from where
+        that's known — without touching the parent sale transaction)
 
 Every function returns/accepts plain dicts / strings / lists — no custom
 classes — so nobody else needs to import anything beyond these names.
@@ -76,19 +83,30 @@ def parse_voice_note(audio_bytes, filename="voice_note.wav"):
 def calculate_margin(transaction: dict, labor_pct: float = 10, utility_pct: float = 5) -> dict:
     """
     Adds hidden-cost-adjusted margin to a 'sale' transaction dict.
-    If the transaction has a 'materials_used' list, each material's cost is
-    looked up from current inventory (cost_per_unit) — that's the real
-    ingredient cost. labor_pct/utility_pct (of the sale amount) cover what
-    materials can't: your time, gas/electricity. Tune the defaults once you
-    have real numbers from an SHG member.
+    If the transaction has a 'materials_used' list, each material's cost
+    comes from that entry's own "cost_per_unit" if present — this is the
+    REAL cost basis at the moment those materials were actually consumed
+    (see database.get_transaction_materials / _apply_inventory_effect),
+    which is what keeps a sale's margin stable over time instead of
+    silently drifting whenever current inventory cost changes later. Only
+    falls back to a fresh current-inventory lookup for entries that don't
+    carry a cost_per_unit yet (a brand-new voice-note parse that hasn't
+    been recorded, or a pre-existing row from before cost tracking existed).
+    labor_pct/utility_pct (of the sale amount) cover what materials can't:
+    your time, gas/electricity. Tune the defaults once you have real numbers
+    from an SHG member.
     """
     amount = transaction.get("amount", 0)
     materials = transaction.get("materials_used") or []
 
     material_cost = 0
     for m in materials:
-        inv_item = database.find_inventory_item_by_name(m["item"])
-        cost_per_unit = inv_item["cost_per_unit"] if inv_item else 0
+        stored_cost = m.get("cost_per_unit")
+        if stored_cost is not None:
+            cost_per_unit = stored_cost
+        else:
+            inv_item = database.find_inventory_item_by_name(m["item"])
+            cost_per_unit = inv_item["cost_per_unit"] if inv_item else 0
         material_cost += cost_per_unit * m.get("quantity", 0)
 
     hidden_cost = amount * (labor_pct + utility_pct) / 100
@@ -121,9 +139,46 @@ def _resolve_material_name(item_name: str):
     return close[0] if close else None
 
 
+def _consume_material_fefo(transaction_id, canonical_item, quantity, unit):
+    """Internal: draws `quantity` of canonical_item from stock FEFO, records
+    ONE transaction_materials row with the resulting quantity-weighted-
+    average cost_per_unit as its cost basis, and links it to every batch
+    actually drawn from (so it can be restored precisely later). Returns the
+    new transaction_materials row id."""
+    consumed = database.decrease_inventory_fefo(canonical_item, quantity)
+    total_qty = sum(c["quantity"] for c in consumed)
+    total_cost = sum(c["quantity"] * c["cost_per_unit"] for c in consumed)
+    avg_cost = round(total_cost / total_qty, 4) if total_qty else 0
+
+    tm_id = database.add_transaction_material(transaction_id, canonical_item, total_qty or quantity, unit, avg_cost)
+    for c in consumed:
+        database.link_transaction_material_batch(tm_id, c["batch_id"], c["quantity"], c["cost_per_unit"])
+    return tm_id
+
+
+def _release_material_reservation(material_row):
+    """Internal: puts a transaction_materials row's quantity back into
+    stock, restored to the exact batch(es) it was drawn from (via
+    transaction_material_batches links) where that's known. Falls back to
+    creating a fresh batch via increase_inventory for older rows recorded
+    before batch links existed. Deletes the batch links afterward either way."""
+    links = database.get_transaction_material_batches(material_row["id"])
+    if links:
+        for link in links:
+            database.restore_batch_quantity(link["batch_id"], link["quantity"])
+    else:
+        database.increase_inventory(material_row["item_name"], material_row["quantity"], material_row.get("unit", ""))
+    database.delete_transaction_material_batches(material_row["id"])
+
+
 def _apply_inventory_effect(transaction_id, t: dict):
     """Internal: applies t's stock effect and records any materials_used link.
-    Each materials_used entry is matched against something actually
+
+    Purchases: a new inventory batch is created (see database.increase_inventory)
+    and linked back to this transaction (database.update_transaction_inventory_batch)
+    so it can be targeted precisely on edit/delete.
+
+    Sales: each materials_used entry is matched against something actually
     purchased via _resolve_material_name, then checked against what's
     CURRENTLY in stock for that item:
       - dropped entirely if nothing purchased matches the name, or if the
@@ -131,22 +186,27 @@ def _apply_inventory_effect(transaction_id, t: dict):
       - capped to whatever quantity IS currently in stock, if the requested
         amount exceeds it — a sale can never claim (or deduct, or log) more
         of something than has actually been purchased and not yet used
+    Accepted materials are drawn FEFO (earliest-expiring batch first,
+    spilling into the next batch if needed) and the resulting
+    quantity-weighted-average cost is stored as that line's cost basis.
+
     Returns (dropped, capped):
       dropped — list of raw-material names skipped entirely (str)
       capped  — list of {"item", "requested", "used"} dicts, one per
                 material whose logged quantity was reduced to match stock
     """
     if t["type"] == "purchase" and t.get("category") in RESTOCKABLE_CATEGORIES:
-        database.increase_inventory(
+        batch_id = database.increase_inventory(
             t["item"], t.get("quantity") or 0, t.get("unit", ""),
             t.get("date"), t.get("shelf_life_days"), t.get("unit_price"),
         )
+        if batch_id is not None:
+            database.update_transaction_inventory_batch(transaction_id, batch_id)
 
     dropped = []
     capped = []
     materials = t.get("materials_used") or []
     if t["type"] == "sale" and materials:
-        resolved = []
         for m in materials:
             canonical = _resolve_material_name(m["item"])
             if not canonical:
@@ -164,14 +224,9 @@ def _apply_inventory_effect(transaction_id, t: dict):
                 dropped.append(m["item"])
                 continue
 
-            resolved.append({"item": canonical, "quantity": usable, "unit": m.get("unit", "")})
+            _consume_material_fefo(transaction_id, canonical, usable, m.get("unit", ""))
             if usable < requested:
                 capped.append({"item": canonical, "requested": requested, "used": usable})
-
-        if resolved:
-            database.add_transaction_materials(transaction_id, resolved)
-            for m in resolved:
-                database.decrease_inventory(m["item"], m["quantity"])
 
     return dropped, capped
 
@@ -182,9 +237,14 @@ def reverse_transaction_effects(transaction_id):
     if not txn:
         return
     if txn["type"] == "purchase" and txn.get("category") in RESTOCKABLE_CATEGORIES:
-        database.decrease_inventory(txn["item"], txn.get("quantity") or 0)
+        if txn.get("inventory_batch_id"):
+            # precise: shrink exactly the batch this purchase created
+            database.decrement_batch_quantity(txn["inventory_batch_id"], txn.get("quantity") or 0)
+        else:
+            # fallback for rows recorded before batch linking existed
+            database.decrease_inventory(txn["item"], txn.get("quantity") or 0)
     for m in database.get_transaction_materials(transaction_id):
-        database.increase_inventory(m["item_name"], m["quantity"], m.get("unit", ""))
+        _release_material_reservation(m)
 
 
 def record_transaction(t: dict) -> int:
@@ -250,9 +310,11 @@ def update_material_usage(material_id: int, item: str, quantity: float, unit: st
                            strict: bool = False) -> dict:
     """
     Edits ONE line of a sale's materials_used without touching the rest of
-    that sale. Puts the old quantity back into inventory first (so
-    availability reflects reality), then resolves `item` against what's
-    actually been purchased.
+    that sale. Puts the old quantity back into inventory first — restored to
+    the exact batch(es) it was originally drawn from, so availability
+    reflects reality — then resolves `item` against what's actually been
+    purchased and re-draws the new quantity FEFO, recording a fresh cost
+    basis for it.
 
     strict=False (default — the historical/lenient path): the new quantity
         is capped to whatever's actually in stock, same rule as
@@ -284,28 +346,34 @@ def update_material_usage(material_id: int, item: str, quantity: float, unit: st
     if not canonical:
         return {"ok": False, "error": "not_purchased"}
 
-    # release the old reservation first so availability reflects reality —
-    # but roll this back if the new quantity can't be satisfied at all
-    database.increase_inventory(old["item_name"], old["quantity"], old.get("unit", ""))
+    # release the old reservation first (back to its original batch(es)) so
+    # availability reflects reality — but roll this back if the new
+    # quantity can't be satisfied at all
+    _release_material_reservation(old)
 
     inv_item = database.find_inventory_item_by_name(canonical)
     available = (inv_item["quantity"] if inv_item else 0) or 0
 
+    def _rollback():
+        # old's batch links are already deleted by _release_material_reservation,
+        # so re-reserve via a fresh consume against the item's own prior stock
+        _consume_material_fefo(old["transaction_id"], old["item_name"], old["quantity"], old.get("unit", ""))
+
     if strict:
         if quantity is None or quantity <= 0 or quantity > available:
-            database.decrease_inventory(old["item_name"], old["quantity"])  # rollback
+            _rollback()
             return {"ok": False, "error": "invalid_quantity", "available": available}
-        database.update_transaction_material(material_id, canonical, quantity, unit)
-        database.decrease_inventory(canonical, quantity)
+        database.delete_single_transaction_material(material_id)
+        _consume_material_fefo(old["transaction_id"], canonical, quantity, unit)
         return {"ok": True, "capped": False}
 
     usable = min(quantity, available)
     if usable <= 0:
-        database.decrease_inventory(old["item_name"], old["quantity"])  # rollback
+        _rollback()
         return {"ok": False, "error": "out_of_stock"}
 
-    database.update_transaction_material(material_id, canonical, usable, unit)
-    database.decrease_inventory(canonical, usable)
+    database.delete_single_transaction_material(material_id)
+    _consume_material_fefo(old["transaction_id"], canonical, usable, unit)
 
     if usable < quantity:
         return {"ok": True, "capped": True, "requested": quantity, "used": usable}
@@ -320,7 +388,8 @@ def add_material_usage(transaction_id: int, item: str, quantity: float, unit: st
     (_apply_inventory_effect), this is always strict: it never drops
     silently and never caps — the item must resolve to something actually
     purchased AND the full requested quantity must currently be in stock,
-    or nothing is added/deducted at all.
+    or nothing is added/deducted at all. Draws FEFO and records the
+    resulting cost basis, same as the voice-note import path.
 
     Returns a dict:
       {"ok": True}
@@ -346,18 +415,18 @@ def add_material_usage(transaction_id: int, item: str, quantity: float, unit: st
     if quantity > available:
         return {"ok": False, "error": "invalid_quantity", "available": available}
 
-    database.add_transaction_materials(transaction_id, [{"item": canonical, "quantity": quantity, "unit": unit}])
-    database.decrease_inventory(canonical, quantity)
+    _consume_material_fefo(transaction_id, canonical, quantity, unit)
     return {"ok": True}
 
 
 def delete_material_usage(material_id: int) -> None:
     """Deletes ONE materials_used line and puts its quantity back into
-    inventory — the parent sale transaction itself is left untouched."""
+    inventory — restored to the exact batch(es) it was drawn from where
+    known — the parent sale transaction itself is left untouched."""
     old = database.get_transaction_material(material_id)
     if not old:
         return
-    database.increase_inventory(old["item_name"], old["quantity"], old.get("unit", ""))
+    _release_material_reservation(old)
     database.delete_single_transaction_material(material_id)
 
 

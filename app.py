@@ -531,7 +531,15 @@ with tab1:
             margin_input = {
                 "amount": t.get("amount", 0),
                 "materials_used": [
-                    {"item": m["item_name"], "quantity": m["quantity"], "unit": m.get("unit", "")}
+                    {
+                        "item": m["item_name"], "quantity": m["quantity"], "unit": m.get("unit", ""),
+                        # historical cost basis at the time these materials were
+                        # actually consumed — keeps this sale's margin stable even
+                        # if current inventory cost has since changed (None for
+                        # older rows recorded before cost tracking existed, in
+                        # which case calculate_margin falls back to current cost)
+                        "cost_per_unit": m.get("cost_per_unit"),
+                    }
                     for m in materials
                 ],
             }
