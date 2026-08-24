@@ -157,4 +157,4 @@ it's built for, not just a generic ledger app.
 |-----------|-------------------------------------------------|
 | [Ishaan](https://github.com/ishaananchan)    | `app.py`, `ai_connector.py`, `ledger_engine.py` |
 | [Palak](https://github.com/palakharinkhede)     | `waste_optimizer.py`                            |
-| [Rajnandni](https://github.com/rajnandnisamaiya) | `credit_exporter.py`                            |
+| [Rajnandni](https://github.com/rajnandnisamaiya) | `credit_exporter.py`                            |"Updated Team Section"
