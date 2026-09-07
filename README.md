@@ -5,22 +5,6 @@ homemakers, rural women entrepreneurs, street vendors and SHGs running small bus
 
 ![Architecture Diagram](neev_architecture_diagram.png)
 
-## Live Demo
-
-**[neevai.streamlit.app](https://neevai.streamlit.app/)**
-
-> ⚠️ **Shared demo instance:** This hosted link runs off a single shared SQLite database with
-> no per-user login yet. If someone else opens this link around the same time as you, you may
-> see transactions or inventory they've logged (and vice versa). In a production version this
-> would be scoped per business account with proper auth — for this prototype, it's a known
-> simplification. If you'd rather see a clean, isolated run, see [Local Setup](#setup) below.
-
-> ⚠️ **Rate limits:** Voice parsing and recipe suggestions run on Groq's free tier (~20 RPM /
-> 2,000 RPD on Whisper, ~30 RPM / 1,000 RPD on GPT-OSS 120B). If several people test at once,
-> you may occasionally hit a limit — the app shows an error rather than crashing, and it
-> typically clears within a minute. If it persists, run locally with your own free Groq key
-> (see [Local Setup](#setup) below).
-
 **Demo Video:** https://youtu.be/U8svt7rODJ4
 
 ## Problem
